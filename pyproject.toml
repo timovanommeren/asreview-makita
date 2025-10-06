@@ -33,6 +33,7 @@ modelmatrix = "asreviewcontrib.makita.template_modelmatrix:TemplateModelMatrix"
 multimodel = "asreviewcontrib.makita.template_modelmatrix:TemplateModelMatrix"
 multiple_models = "asreviewcontrib.makita.template_modelmatrix:TemplateModelMatrix"
 prior = "asreviewcontrib.makita.template_prior:TemplatePrior"
+llm = "asreviewcontrib.makita.template_llm:TemplateLLM"
 
 [project.optional-dependencies]
 lint = ["ruff"]
