@@ -6,7 +6,9 @@ from asreview import load_dataset
 import warnings
 from pathlib import Path
 import dspy
-
+from io import StringIO
+from dotenv import load_dotenv
+from openai import OpenAI
 
 class TemplateLLM(TemplateBase):
     template_file = "template_basic_llm.txt.template"
@@ -40,58 +42,96 @@ class TemplateLLM(TemplateBase):
         # load the dataset
         dataset = load_dataset(fp_dataset, dataset_id=Path(fp_dataset).name).get_df()
         
+        print(dataset.head())
+        
         # 1) define back end
+        terms_path = Path(r'C:\Users\timov\Desktop\Utrecht\Utrecht\MSBBSS\thesis_timo\Synergy\.synergy_dataset_source\synergy-dataset-1.0\Brouwer_2019\search_terms.txt')
+        search_terms_study = terms_path.read_text(encoding="utf-8").strip()
         
-    #     terms_path = Path(location_search_terms)
-    # search_terms = terms_path.read_text(encoding="utf-8").strip()
         
-    #     lm = dspy.LM("openai/gpt-4o-mini", api_key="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")
-    #     dspy.configure(lm=lm)
-        
-    #     class MakeAbstract(dspy.Signature):
-    #     """Generate one JSONL line with a synthetic title+abstract for a paper matched by the given search terms."""
-    #     search_terms: str = dspy.InputField(desc="Boolean/keyword query used in the review")
-    #     label_included: int = dspy.InputField(desc="1 if it would perfectly fit the review; 0 if it would be returned by the given search terms but not fit the review")
-    #     extra_instructions: str = dspy.InputField(desc="")
-    #     jsonl: str = dspy.OutputField(desc='One-line JSON object: {"doi":"None","title":"...","abstract":"...","label_included":"1/0","reasoning":"..."}')
+        # client = OpenAI()
 
-    #     make_abstract = dspy.ChainOfThought(MakeAbstract)
+        # response = client.responses.create(
+        #     model="gpt-4o-mini",
+        #     input="Write a one-sentence bedtime story about a unicorn."
+        # )
+
+        # print(response.output_text)
+        
+        
+        # 2) configure dspy
+        load_dotenv()  # Load environment variables from .env file
+        
+        lm = dspy.LM("openai/gpt-4o-mini", temperature=0.7)
+        dspy.configure(lm=lm)
+        
+        class MakeAbstract(dspy.Signature):
+            """Generate a fake abstract based on search terms and whether it should be included or not."""
+            search_terms: str = dspy.InputField(desc="Boolean/keyword query used in the review")
+            label_included: int = dspy.InputField(desc="1 if it would perfectly fit the review; 0 if it would be returned by the given search terms but not fit the review")
+            extra_instructions: str = dspy.InputField(desc="")
+            nonce: str = dspy.InputField() 
+            jsonl: str = dspy.OutputField(desc='One-line JSON object: {"doi":"None","title":"...","abstract":"...","label_included":"1/0","reasoning":"..."}')
+
+        make_abstract = dspy.ChainOfThought(MakeAbstract)
+        
+        for i in range(2):
+
+            df = pd.DataFrame(columns=['doi', 'title', 'abstract', 'label_included', 'reasoning'])
+
+            #generate included abstract
+            included = make_abstract(
+                search_terms= search_terms_study,
+                label_included=1,
+                nonce=f"run-{i}",
+                extra_instructions=""
+            ).jsonl
+
+            #generate excluded abstract
+            excluded = make_abstract(
+                search_terms= search_terms_study,
+                label_included=0,
+                nonce=f"run-{i}",
+                extra_instructions=""
+            ).jsonl
+            
+            try:
+                # wrap strings with StringIO (also silences the pandas FutureWarning)
+                df_included = pd.read_json(StringIO(included), lines=True, engine="python")
+                df_excluded = pd.read_json(StringIO(excluded), lines=True, engine="python")
+
+                both = pd.concat([df_included, df_excluded], ignore_index=True)
+                df = pd.concat([df, both], ignore_index=True)
+        
+            except Exception as e:  # or use (ValueError, json.JSONDecodeError)
+                warnings.warn(f"Skipping iteration {i}: invalid JSONL ({e})")
+                continue
+            
+            # JSONL to CSV
+            df_included = pd.read_json(included, lines=True)
+            df_excluded = pd.read_json(excluded, lines=True)
+            df = pd.concat([df_included, df_excluded])
     
-        # Create the first fake row
-        fake_row_1 = {
-            'dataset_id': 'fake_dataset_1.csv',
-            'duplicate_of': None,
-            'title': 'Fake Study on Something Interesting 1',
-            'abstract': 'This study explores something very interesting 1.',
-            'authors': [],
-            'keywords': [],
-            'year': 2023,
-            'doi': 'https://doi.org/10.1234/fake.2023.0001',
-            'url': None,
-            'included': 0,
-            'record_id': 1
-        }
+        #Create the first fake row
+        # fake_row_1 = {
+        #     'doi': 'https://doi.org/10.1234/fake.2023.0001',
+        #     'title': 'Fake Study on Something Interesting 1',
+        #     'abstract': 'This study explores something very interesting 1.',
+        #     'label_included': 1,
+        # }
 
-        # Create the second fake row
-        fake_row_2 = {
-            'dataset_id': 'fake_dataset_2.csv',
-            'duplicate_of': None,
-            'title': 'Fake Study on Something Interesting 2',
-            'abstract': 'This study explores something very interesting 2.',
-            'authors': [],
-            'keywords': [],
-            'year': 2023,
-            'doi': 'https://doi.org/10.1234/fake.2023.0002',
-            'url': None,
-            'included': 0,
-            'record_id': 2
-        }
+        # fake_row_2= {
+        #     'doi': 'https://doi.org/10.1234/fake.2023.0002',
+        #     'title': 'Fake Study on Something Interesting 2',
+        #     'abstract': 'This study explores something very interesting 2.',
+        #     'label_included': 0,
+        # }
 
-        # Create a DataFrame for the fake row
-        fake_row_df = pd.DataFrame([fake_row_1, fake_row_2])
+        # # Create a DataFrame for the fake row
+        # fake_row_df = pd.DataFrame([fake_row_1, fake_row_2])
 
         # Concatenate the existing DataFrame with the fake row DataFrame
-        dataset_llm = pd.concat([dataset, fake_row_df], ignore_index=True)
+        dataset_llm = pd.concat([dataset, df], ignore_index=True)
         
         ## Create a string with the row numbers of the fake_row_df in dataset_llm
         llm_prior_idx = " ".join(map(str, range(len(dataset), len(dataset_llm))))    
