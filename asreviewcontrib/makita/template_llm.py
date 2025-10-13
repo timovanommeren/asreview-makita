@@ -33,6 +33,12 @@ class TemplateLLM(TemplateBase):
         super().__init__(**kwargs)
 
         self._prior_dataset_count = self._non_prior_dataset_count = 0
+        
+    def generate_priors():
+        
+        
+    def add_priors_to_dataset():
+        
 
     def get_dataset_specific_params(self, index, fp_dataset):
         """Prepare dataset-specific parameters. These parameters are provided to the
@@ -156,6 +162,11 @@ class TemplateLLM(TemplateBase):
             "filepath_without_priors": f"{filepath_without_priors.parent.name}/{filepath_without_priors.name}",  # noqa: E501
             "filepath_without_priors_stem": filepath_without_priors.stem,
             "prior_idx": prior_idx,
+            
+            "label_llm_priors": "llm_priors",         
+            "label_minimal_priors": "minimal_priors", 
+            "label_no_priors": "no_priors",           
+            
         }
 
         if self.classifier or self.querier or self.balancer or self.feature_extractor:
